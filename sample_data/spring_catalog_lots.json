@@ -6,8 +6,16 @@
     "verified_tier": "A_PLATINUM",
     "deposit_balance_cny": 1800000.0,
     "credit_limit_cny": 2600000.0,
-    "declared_schools": ["书画", "瓷器", "当代艺术"],
-    "preferred_galleries": ["荣宝斋旧藏", "云间雅集", "海晏堂"],
+    "declared_schools": [
+      "书画",
+      "瓷器",
+      "当代艺术"
+    ],
+    "preferred_galleries": [
+      "荣宝斋旧藏",
+      "云间雅集",
+      "海晏堂"
+    ],
     "registration_ts": 1704067200
   },
   "sessions": [
@@ -75,7 +83,7 @@
       "reserve_price_cny": 920000.0,
       "estimate_mid_cny": 1150000.0,
       "school_median_estimate_cny": 550000.0,
-      "appraisal_confidence": 0.90,
+      "appraisal_confidence": 0.9,
       "historical_slot_pos": 1,
       "historical_impressions": 680,
       "historical_bids": 28,
@@ -183,7 +191,7 @@
       "reserve_price_cny": 540000.0,
       "estimate_mid_cny": 660000.0,
       "school_median_estimate_cny": 620000.0,
-      "appraisal_confidence": 0.90,
+      "appraisal_confidence": 0.9,
       "historical_slot_pos": 7,
       "historical_impressions": 290,
       "historical_bids": 23,
@@ -300,29 +308,214 @@
     }
   ],
   "bid_history": [
-    {"event_id": "EVT-001", "collector_id": "COL-SH-0891", "lot_id": "HIST-01", "school": "书画", "gallery": "荣宝斋旧藏", "event_type": "bid", "amount_cny": 620000.0, "event_ts": 1774000000, "won": 1},
-    {"event_id": "EVT-002", "collector_id": "COL-SH-0891", "lot_id": "HIST-02", "school": "瓷器", "gallery": "海晏堂", "event_type": "bid", "amount_cny": 780000.0, "event_ts": 1774300000, "won": 1},
-    {"event_id": "EVT-003", "collector_id": "COL-SH-0891", "lot_id": "HIST-03", "school": "书画", "gallery": "云间雅集", "event_type": "bid", "amount_cny": 910000.0, "event_ts": 1774600000, "won": 0},
-    {"event_id": "EVT-004", "collector_id": "COL-SH-0891", "lot_id": "HIST-04", "school": "当代艺术", "gallery": "外滩当代馆", "event_type": "view", "amount_cny": 0.0, "event_ts": 1774800000, "won": 0},
-    {"event_id": "EVT-005", "collector_id": "COL-SH-0891", "lot_id": "HIST-05", "school": "瓷器", "gallery": "海晏堂", "event_type": "bid", "amount_cny": 540000.0, "event_ts": 1774950000, "won": 1},
-    {"event_id": "EVT-006", "collector_id": "COL-SH-0891", "lot_id": "HIST-06", "school": "当代艺术", "gallery": "云间雅集", "event_type": "bid", "amount_cny": 680000.0, "event_ts": 1775010000, "won": 0},
-    {"event_id": "EVT-007", "collector_id": "COL-SH-0891", "lot_id": "HIST-07", "school": "书画", "gallery": "荣宝斋旧藏", "event_type": "view", "amount_cny": 0.0, "event_ts": 1775025000, "won": 0}
+    {
+      "event_id": "EVT-001",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-01",
+      "school": "书画",
+      "gallery": "荣宝斋旧藏",
+      "event_type": "bid",
+      "amount_cny": 620000.0,
+      "event_ts": 1774000000,
+      "won": 1
+    },
+    {
+      "event_id": "EVT-002",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-02",
+      "school": "瓷器",
+      "gallery": "海晏堂",
+      "event_type": "bid",
+      "amount_cny": 780000.0,
+      "event_ts": 1774300000,
+      "won": 1
+    },
+    {
+      "event_id": "EVT-003",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-03",
+      "school": "书画",
+      "gallery": "云间雅集",
+      "event_type": "bid",
+      "amount_cny": 910000.0,
+      "event_ts": 1774600000,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-004",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-04",
+      "school": "当代艺术",
+      "gallery": "外滩当代馆",
+      "event_type": "view",
+      "amount_cny": 0.0,
+      "event_ts": 1774800000,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-005",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-05",
+      "school": "瓷器",
+      "gallery": "海晏堂",
+      "event_type": "bid",
+      "amount_cny": 540000.0,
+      "event_ts": 1774950000,
+      "won": 1
+    },
+    {
+      "event_id": "EVT-006",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-06",
+      "school": "当代艺术",
+      "gallery": "云间雅集",
+      "event_type": "bid",
+      "amount_cny": 680000.0,
+      "event_ts": 1775010000,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-007",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "HIST-07",
+      "school": "书画",
+      "gallery": "荣宝斋旧藏",
+      "event_type": "view",
+      "amount_cny": 0.0,
+      "event_ts": 1775025000,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-101",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "LOT-101",
+      "school": "书画",
+      "gallery": "荣宝斋旧藏",
+      "event_type": "bid",
+      "amount_cny": 600000.0,
+      "event_ts": 1775030280,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-104",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "LOT-104",
+      "school": "书画",
+      "gallery": "云间雅集",
+      "event_type": "bid",
+      "amount_cny": 350000.0,
+      "event_ts": 1775029800,
+      "won": 1
+    },
+    {
+      "event_id": "EVT-203-A",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "LOT-203",
+      "school": "瓷器",
+      "gallery": "海晏堂",
+      "event_type": "bid",
+      "amount_cny": 480000.0,
+      "event_ts": 1775030100,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-203-B",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "LOT-203",
+      "school": "瓷器",
+      "gallery": "海晏堂",
+      "event_type": "bid",
+      "amount_cny": 530000.0,
+      "event_ts": 1775030340,
+      "won": 0
+    },
+    {
+      "event_id": "EVT-FUTURE-301",
+      "collector_id": "COL-SH-0891",
+      "lot_id": "LOT-301",
+      "school": "当代艺术",
+      "gallery": "未来穿越画廊",
+      "event_type": "bid",
+      "amount_cny": 9000000.0,
+      "event_ts": 1775030500,
+      "won": 1
+    }
   ],
   "calibration_samples": [
-    {"raw_score": 0.08, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.14, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.22, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.28, "outcome": 1, "weight": 1.0},
-    {"raw_score": 0.35, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.44, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.52, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.61, "outcome": 1, "weight": 1.0},
-    {"raw_score": 0.69, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.74, "outcome": 1, "weight": 1.0},
-    {"raw_score": 0.81, "outcome": 0, "weight": 1.0},
-    {"raw_score": 0.86, "outcome": 1, "weight": 1.0},
-    {"raw_score": 0.91, "outcome": 1, "weight": 1.0},
-    {"raw_score": 0.95, "outcome": 1, "weight": 1.0},
-    {"raw_score": 0.98, "outcome": 1, "weight": 1.0}
+    {
+      "raw_score": 0.08,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.14,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.22,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.28,
+      "outcome": 1,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.35,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.44,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.52,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.61,
+      "outcome": 1,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.69,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.74,
+      "outcome": 1,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.81,
+      "outcome": 0,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.86,
+      "outcome": 1,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.91,
+      "outcome": 1,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.95,
+      "outcome": 1,
+      "weight": 1.0
+    },
+    {
+      "raw_score": 0.98,
+      "outcome": 1,
+      "weight": 1.0
+    }
   ]
 }

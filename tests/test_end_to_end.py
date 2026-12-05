@@ -204,6 +204,55 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertNotIn("LOT-RESERVE-BREACH", displayed)
         self.assertEqual(ranked["collector_signals"]["leaked_future_events_dropped"], 2)
 
+    def test_commitment_aware_guardrail_pipeline_future_proof_and_rebid(self) -> None:
+        """Full M1..M7 pipeline: PIT fund ledger, hammered eviction, rebid linkage, proof reconciliation."""
+        store = AuctionStore(":memory:")
+        self.addCleanup(store.close)
+        bundle = json.loads(DEFAULT_DEMO_BUNDLE.read_text(encoding="utf-8"))
+        policy = load_policy_file(DEFAULT_POLICY_PATH)
+        store.load_catalog_bundle(bundle, policy)
+
+        req = {"collector_id": "COL-SH-0891", "request_ts": 1775030400, "slot_limit": 8}
+        code, ranked = dispatch_request("POST", "/api/rank", req, store=store)
+        self.assertEqual(code, 200)
+
+        ledger = ranked["collector_signals"]["commitment_ledger"]
+        accounting = ranked["guarded_catalog"]["buying_power_accounting"]
+        receipt = ranked["proof_receipt"]
+
+        # 1. The future bid event (event_ts > request_ts) never enters fund accounting
+        committed_lot_ids = {c["lot_id"] for c in ledger["lot_commitments"]}
+        self.assertNotIn("LOT-301", committed_lot_ids)
+        self.assertEqual(ranked["collector_signals"]["leaked_future_events_dropped"], 1)
+
+        # 2. Hammered current-catalog lot exits the recommendation catalog
+        filtered_map = {f["lot_id"]: f["filter_reason"] for f in ranked["guarded_catalog"]["filtered_lots"]}
+        self.assertEqual(filtered_map.get("LOT-104"), "LOT_ALREADY_HAMMERED")
+        self.assertNotIn("LOT-104", receipt["displayed_lot_ids"])
+
+        # 3. Re-bid linkage surfaces the near-closing in-flight lot at the top with a flag
+        self.assertTrue(ranked["guarded_catalog"]["displayed_lots"][0]["rebid_linkage"])
+        self.assertEqual(ranked["guarded_catalog"]["displayed_lots"][0]["lot_id"], "LOT-203")
+        self.assertIn("LOT-203", accounting["rebid_lot_ids"])
+
+        # 4. Remaining buying power reconciles with the proof receipt
+        self.assertEqual(
+            receipt["remaining_buying_power_cny"], accounting["remaining_buying_power_cny"]
+        )
+        self.assertEqual(receipt["hammered_commitment_cny"], accounting["hammered_commitment_cny"])
+        self.assertTrue(receipt["fund_reconciliation_valid"])
+        self.assertTrue(ranked["proof_verification"]["verified_ok"])
+        self.assertEqual(ranked["proof_verification"]["findings"], [])
+
+        # 5. Cache round-trip preserves the fund accounting payload
+        code, cached = dispatch_request("POST", "/api/rank", req, store=store)
+        self.assertEqual(code, 200)
+        self.assertEqual(cached["guarded_catalog"]["cache_status"], "HIT")
+        self.assertEqual(
+            cached["guarded_catalog"]["buying_power_accounting"],
+            ranked["guarded_catalog"]["buying_power_accounting"],
+        )
+
     def test_anti_naive_counterexamples_rrf_and_ips_and_largest_remainder(self) -> None:
         """Prove naive weighted sum and naive rounding fail where RRF and Largest Remainder succeed."""
         # 1. Counterexample: naive linear sum flips when urgency is scaled 100x, whereas RRF is invariant

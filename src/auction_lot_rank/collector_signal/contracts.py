@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from auction_lot_rank.collector_signal.commitment_ledger import CommitmentLedger
+
 
 TIER_MULTIPLIERS: dict[str, float] = {
     "S_DIAMOND": 1.35,
@@ -112,6 +114,7 @@ class CollectorFeatureVector:
     gallery_affinity: dict[str, float] = field(default_factory=dict)
     leaked_future_events_dropped: int = 0
     latest_pit_event_ts: int | None = None
+    commitment_ledger: CommitmentLedger = field(default_factory=lambda: CommitmentLedger.empty(0))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -127,4 +130,5 @@ class CollectorFeatureVector:
             "gallery_affinity": {k: round(v, 6) for k, v in sorted(self.gallery_affinity.items())},
             "leaked_future_events_dropped": self.leaked_future_events_dropped,
             "latest_pit_event_ts": self.latest_pit_event_ts,
+            "commitment_ledger": self.commitment_ledger.to_dict(),
         }

@@ -64,6 +64,48 @@ def build_catalog_proof_receipt(
         and filled_sum == len(displayed_ids)
     )
 
+    accounting = guarded_result.buying_power_accounting
+    if accounting is not None:
+        # Re-derive remaining power from the raw ledger figures so the receipt carries an
+        # independently checkable reconciliation identity rather than an opaque number.
+        expected_reserved = (
+            accounting.in_flight_commitment_cny * accounting.in_flight_commitment_ratio
+        )
+        gross_remaining = (
+            accounting.effective_buying_power_cny
+            - accounting.hammered_commitment_cny
+            - expected_reserved
+        )
+        expected_over = max(0.0, -gross_remaining)
+        expected_remaining = max(0.0, gross_remaining)
+        fund_reconciliation_valid = (
+            abs(expected_remaining - accounting.remaining_buying_power_cny) <= 0.01
+            and abs(expected_reserved - accounting.reserved_in_flight_cny) <= 0.01
+            and abs(expected_over - accounting.over_commitment_cny) <= 0.01
+            and abs(
+                accounting.hammered_commitment_cny
+                + accounting.reserved_in_flight_cny
+                + accounting.remaining_buying_power_cny
+                - accounting.effective_buying_power_cny
+                - accounting.over_commitment_cny
+            ) <= 0.01
+        )
+        fund_fields = {
+            "effective_buying_power_cny": accounting.effective_buying_power_cny,
+            "hammered_commitment_cny": accounting.hammered_commitment_cny,
+            "in_flight_commitment_cny": accounting.in_flight_commitment_cny,
+            "in_flight_commitment_ratio": accounting.in_flight_commitment_ratio,
+            "reserved_in_flight_cny": accounting.reserved_in_flight_cny,
+            "remaining_buying_power_cny": accounting.remaining_buying_power_cny,
+            "hammered_lot_count": accounting.hammered_lot_count,
+            "in_flight_lot_count": accounting.in_flight_lot_count,
+            "over_commitment_cny": accounting.over_commitment_cny,
+            "rebid_lot_ids": tuple(accounting.rebid_lot_ids),
+            "fund_reconciliation_valid": fund_reconciliation_valid,
+        }
+    else:
+        fund_fields = {}
+
     draft = CatalogProofReceipt(
         receipt_id="",
         collector_id=guarded_result.collector_id,
@@ -89,6 +131,7 @@ def build_catalog_proof_receipt(
         stale_cache_rejected=guarded_result.stale_cache_rejected,
         quota_audit=audit_lines,
         receipt_signature="",
+        **fund_fields,
     )
     signature = sign_receipt_payload(draft.core_payload())
     receipt_id = f"PRF-{signature[:16].upper()}"
@@ -116,6 +159,7 @@ def build_catalog_proof_receipt(
         cache_status=draft.cache_status,
         stale_cache_rejected=draft.stale_cache_rejected,
         quota_audit=draft.quota_audit,
+        **fund_fields,
         receipt_signature=signature,
     )
 
@@ -148,16 +192,53 @@ def verify_catalog_proof(
         quota_math_ok = False
         findings.append("DUPLICATE_DISPLAYED_LOT_ID")
 
+    # Fund reconciliation: hammered (full) + reserved in-flight + remaining must equal the
+    # effective buying power plus any recorded over-commitment, and the reserved in-flight
+    # amount must match the configured ratio.
+    fund_ok = True
+    expected_reserved = receipt.in_flight_commitment_cny * receipt.in_flight_commitment_ratio
+    gross_remaining = (
+        receipt.effective_buying_power_cny
+        - receipt.hammered_commitment_cny
+        - expected_reserved
+    )
+    expected_over = max(0.0, -gross_remaining)
+    expected_remaining = max(0.0, gross_remaining)
+    if not receipt.fund_reconciliation_valid:
+        fund_ok = False
+        findings.append("FUND_RECONCILIATION_FLAG_INVALID")
+    if abs(expected_reserved - receipt.reserved_in_flight_cny) > 0.01:
+        fund_ok = False
+        findings.append("IN_FLIGHT_RESERVATION_MISMATCH")
+    if abs(expected_remaining - receipt.remaining_buying_power_cny) > 0.01:
+        fund_ok = False
+        findings.append("REMAINING_BUYING_POWER_MISMATCH")
+    if abs(expected_over - receipt.over_commitment_cny) > 0.01:
+        fund_ok = False
+        findings.append("OVER_COMMITMENT_MISMATCH")
+    if (
+        abs(
+            receipt.hammered_commitment_cny
+            + receipt.reserved_in_flight_cny
+            + receipt.remaining_buying_power_cny
+            - receipt.effective_buying_power_cny
+            - receipt.over_commitment_cny
+        )
+        > 0.01
+    ):
+        fund_ok = False
+        findings.append("FUND_LEDGER_NOT_BALANCED")
+
     state_current = True
     if live_state_digest is not None and receipt.state_digest != live_state_digest:
         state_current = False
         findings.append("RECEIPT_SUPERSEDED_BY_STATE_CHANGE")
 
-    verified = sig_valid and quota_math_ok
+    verified = sig_valid and quota_math_ok and fund_ok
     return ProofVerificationReport(
         receipt_id=receipt.receipt_id,
         signature_valid=sig_valid,
-        quota_math_valid=quota_math_ok,
+        quota_math_valid=quota_math_ok and fund_ok,
         state_current=state_current,
         verified_ok=verified,
         findings=tuple(findings),

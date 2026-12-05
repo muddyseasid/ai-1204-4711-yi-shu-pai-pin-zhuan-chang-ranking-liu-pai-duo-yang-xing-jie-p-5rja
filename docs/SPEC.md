@@ -5,7 +5,7 @@
 输入为藏家标识 `collector_id`、请求时刻 `request_ts`（Unix 纪元秒）及持久化于 SQLite WAL 中的专场日程、拍品目录、藏家历史参拍日志、概率校准样本与策略配置；输出为经过保留价护栏与配额守恒约束的拍品展示序列，以及带有 SHA-256 签名的截拍前存证单。
 
 ```text
-collector_signal (M1: PIT 特征与资质)
+collector_signal (M1: PIT 特征与资质 + 单件在途/落槌资金台账)
         |
 closing_urgency  (M2: 半开窗截拍剔除 + 展期冲突检测)
         |
@@ -15,9 +15,9 @@ isotonic_adjust  (M4: PAVA 概率校准 + OOD 拒推标记)
         |
 school_mmr       (M5: 异构分数 RRF 融合 + 流派/画廊滑窗 MMR)
         |
-reserve_guard    (M6: 保留价过滤 + 最大余额法配额 + 摘要缓存失效)
+reserve_guard    (M6: 剩余购买力护栏 + 落槌退场 + 复投联动 + 最大余额法配额 + 摘要缓存失效)
         |
-catalog_proof    (M7: 版本追踪 + 配额守恒核验 + 签名存证单)
+catalog_proof    (M7: 版本追踪 + 配额守恒核验 + 资金台账对账 + 签名存证单)
 ```
 
 ## 2. SQLite WAL 持久化表结构
@@ -27,11 +27,33 @@ catalog_proof    (M7: 版本追踪 + 配额守恒核验 + 签名存证单)
 - `auction_sessions`：专场 ID、展厅 `venue_hall`、委托组 `consignor_group`、估值权重 `valuation_weight`、半开生效窗 `[effective_start_ts, effective_end_ts)`、递增版本号 `version` 与状态 `status`。
 - `auction_lots`：拍品 ID、所属专场、流派 `school`、画廊 `gallery`、开拍/截拍时间 `[open_ts, close_ts)`、保留价、中位估价、流派估价中位数、鉴评置信度、历史首屏展位 `historical_slot_pos`、曝光与出价统计及基础质量分 `base_quality_logit`。
 - `collector_profiles`：藏家等级 `verified_tier`、保证金余额、授信额度、偏好流派与画廊及注册时间。
-- `collector_bid_logs`：带 `(collector_id, event_ts)` 联合索引的历史浏览与出价日志，供 M1 执行严格 `event_ts <= request_ts` 回溯。
+- `collector_bid_logs`：带 `(collector_id, event_ts)` 联合索引的历史浏览与出价日志，供 M1 执行严格 `event_ts <= request_ts` 回溯，并据此折叠出单件在途/落槌资金台账。
 - `calibration_observations`：历史原始概率与真实成交/出价结果样本，供 M4 拟合 PAVA 单调阶梯曲线。
 - `policy_state`：当前生效策略版本号 `policy_version`、JSON 策略体与 SHA-256 `policy_digest`。
-- `rerank_cache`：按 `(collector_id, request_ts, slot_limit)` 索引的排序结果缓存，附带 `state_digest` 与 `FRESH/STALE` 状态。
-- `catalog_proof_receipts`：存证单 ID、策略版本、状态摘要、配额守恒标记、展示拍品列表与完整签名 JSON。
+- `rerank_cache`：按 `(collector_id, request_ts, slot_limit)` 索引的排序结果缓存，附带 `state_digest` 与 `FRESH/STALE` 状态；缓存载荷包含完整资金核算，命中时原样还原。
+- `catalog_proof_receipts`：存证单 ID、策略版本、状态摘要、配额守恒标记、剩余购买力资金对账、展示拍品列表与完整签名 JSON。
+
+## 2.1 Point-in-Time 资金核算与剩余购买力护栏
+
+M1 在严格 PIT 事件（`event_ts <= request_ts`，未来出价记录结构上不可进入）之上按拍品折叠资金承诺，写入 `CollectorFeatureVector.commitment_ledger`：
+
+- **落槌（HAMMERED）**：该拍品存在 `won=1` 的出价事件即判定落槌，状态在 PIT 窗内不可逆；按单件最高在价（standing amount）**全额**计入 `hammered_commitment_cny`。
+- **在途（IN_FLIGHT）**：未落槌拍品的未决出价，同样按单件最高在价计入 `in_flight_commitment_cny`；同一拍品多次出价取最大值而非累加，浏览事件不占用资金。
+- M6 剩余购买力计算公式：
+
+```text
+reserved_in_flight = in_flight_commitment_cny × in_flight_commitment_ratio   # 比例 ∈ [0,1]
+remaining_power    = max(0, effective_buying_power − hammered − reserved_in_flight)
+可承受保留价上限    = remaining_power × max_reserve_to_credit_ratio
+```
+
+- `in_flight_commitment_ratio=1.0` 即最稳的全额扣减；调低比例可避免在途资金过早挡掉本可转投的新拍品（落槌永远全额扣减，不受该比例影响）。
+- 当评估拍品 X 自身时，若藏家对 X 已有在途出价，则 X 自身的在途保留额在护栏计算中释放回剩余购买力（复投/转投不被自身冻结额挡住）。
+- 当总承诺超过名义购买力时，超出部分显式记入 `over_commitment_cny`，维持恒等式
+  `hammered + reserved_in_flight + remaining == effective_buying_power + over_commitment`，剩余购买力截断为 0。
+- **落槌拍品退出推荐**：M6 对台账中 HAMMERED 拍品直接以 `LOT_ALREADY_HAMMERED` 过滤，不再进入展示序列。
+- **复投联动**：对藏家已在途出价且紧迫度分段命中 `rebid_urgency_bands`（默认 `final_hammer`、`closing_sprint`）的拍品，在 MMR 序内做稳定分区前置（组内保持原 MMR 相对序），展示行带 `rebid_linkage=true` 标记。
+- M7 存证单内嵌完整资金对账字段并参与 SHA-256 签名；核验时复算保留额、剩余购买力、超额占用与台账恒等式，任一不符产出 `IN_FLIGHT_RESERVATION_MISMATCH` / `REMAINING_BUYING_POWER_MISMATCH` / `OVER_COMMITMENT_MISMATCH` / `FUND_LEDGER_NOT_BALANCED` 发现项并使 `verified_ok=false`。
 
 ## 3. 跨模块状态摘要传播规则
 

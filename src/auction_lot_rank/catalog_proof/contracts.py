@@ -62,6 +62,18 @@ class CatalogProofReceipt:
     cache_status: str
     stale_cache_rejected: bool
     quota_audit: list[QuotaAuditLine] = field(default_factory=list)
+    # Point-in-Time fund reconciliation; must equal the reserve guard's buying-power accounting.
+    effective_buying_power_cny: float = 0.0
+    hammered_commitment_cny: float = 0.0
+    in_flight_commitment_cny: float = 0.0
+    in_flight_commitment_ratio: float = 1.0
+    reserved_in_flight_cny: float = 0.0
+    remaining_buying_power_cny: float = 0.0
+    hammered_lot_count: int = 0
+    in_flight_lot_count: int = 0
+    over_commitment_cny: float = 0.0
+    rebid_lot_ids: tuple[str, ...] = ()
+    fund_reconciliation_valid: bool = True
     receipt_signature: str = ""
 
     @classmethod
@@ -90,6 +102,17 @@ class CatalogProofReceipt:
             cache_status=str(raw["cache_status"]),
             stale_cache_rejected=bool(raw["stale_cache_rejected"]),
             quota_audit=[QuotaAuditLine.from_dict(item) for item in raw.get("quota_audit", [])],
+            effective_buying_power_cny=float(raw.get("effective_buying_power_cny", 0.0)),
+            hammered_commitment_cny=float(raw.get("hammered_commitment_cny", 0.0)),
+            in_flight_commitment_cny=float(raw.get("in_flight_commitment_cny", 0.0)),
+            in_flight_commitment_ratio=float(raw.get("in_flight_commitment_ratio", 1.0)),
+            reserved_in_flight_cny=float(raw.get("reserved_in_flight_cny", 0.0)),
+            remaining_buying_power_cny=float(raw.get("remaining_buying_power_cny", 0.0)),
+            hammered_lot_count=int(raw.get("hammered_lot_count", 0)),
+            in_flight_lot_count=int(raw.get("in_flight_lot_count", 0)),
+            over_commitment_cny=float(raw.get("over_commitment_cny", 0.0)),
+            rebid_lot_ids=tuple(str(x) for x in raw.get("rebid_lot_ids", ())),
+            fund_reconciliation_valid=bool(raw.get("fund_reconciliation_valid", True)),
             receipt_signature=str(raw.get("receipt_signature", "")),
         )
 
@@ -117,6 +140,17 @@ class CatalogProofReceipt:
             "cache_status": self.cache_status,
             "stale_cache_rejected": self.stale_cache_rejected,
             "quota_audit": [line.to_dict() for line in self.quota_audit],
+            "effective_buying_power_cny": round(self.effective_buying_power_cny, 2),
+            "hammered_commitment_cny": round(self.hammered_commitment_cny, 2),
+            "in_flight_commitment_cny": round(self.in_flight_commitment_cny, 2),
+            "in_flight_commitment_ratio": round(self.in_flight_commitment_ratio, 6),
+            "reserved_in_flight_cny": round(self.reserved_in_flight_cny, 2),
+            "remaining_buying_power_cny": round(self.remaining_buying_power_cny, 2),
+            "hammered_lot_count": self.hammered_lot_count,
+            "in_flight_lot_count": self.in_flight_lot_count,
+            "over_commitment_cny": round(self.over_commitment_cny, 2),
+            "rebid_lot_ids": list(self.rebid_lot_ids),
+            "fund_reconciliation_valid": self.fund_reconciliation_valid,
         }
 
     def to_dict(self) -> dict[str, Any]:

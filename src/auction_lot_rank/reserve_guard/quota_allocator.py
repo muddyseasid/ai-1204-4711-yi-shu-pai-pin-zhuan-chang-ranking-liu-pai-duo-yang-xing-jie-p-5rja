@@ -7,7 +7,12 @@ from typing import Mapping
 
 from auction_lot_rank.closing_urgency.contracts import SessionScheduleRecord
 from auction_lot_rank.collector_signal.contracts import CollectorFeatureVector
+from auction_lot_rank.reserve_guard.buying_power import (
+    affordable_reserve_limit,
+    compute_buying_power_accounting,
+)
 from auction_lot_rank.reserve_guard.contracts import (
+    BuyingPowerAccounting,
     GuardedCatalogResult,
     GuardFilteredLot,
     ReserveGuardConfig,
@@ -58,27 +63,54 @@ def allocate_largest_remainder_quotas(
     return base_alloc, exact_quotas
 
 
+def _is_rebid_linked(item: RerankedLotItem, collector: CollectorFeatureVector, config: ReserveGuardConfig) -> bool:
+    """A near-closing lot the collector has already bid on (in-flight) gets re-bid linkage."""
+    ledger = collector.commitment_ledger
+    if not ledger.has_in_flight_bid(item.lot_id):
+        return False
+    return item.urgency_band in config.rebid_urgency_bands
+
+
 def _filter_by_reserve_guardrail(
     collector: CollectorFeatureVector,
     items: list[RerankedLotItem],
     config: ReserveGuardConfig,
-) -> tuple[list[RerankedLotItem], list[GuardFilteredLot]]:
-    max_reserve = collector.qualification.effective_buying_power_cny * config.max_reserve_to_credit_ratio
+    accounting: BuyingPowerAccounting,
+) -> tuple[list[RerankedLotItem], list[GuardFilteredLot], list[RerankedLotItem]]:
+    ledger = collector.commitment_ledger
     eligible: list[RerankedLotItem] = []
     filtered: list[GuardFilteredLot] = []
+    rebid_items: list[RerankedLotItem] = []
 
     for item in items:
+        # Hammered lots leave the recommendation catalog: their funds are fully locked.
+        if ledger.is_hammered(item.lot_id):
+            filtered.append(
+                GuardFilteredLot(
+                    lot_id=item.lot_id,
+                    session_id=item.session_id,
+                    reserve_price_cny=item.reserve_price_cny,
+                    collector_max_reserve_cny=accounting.remaining_buying_power_cny
+                    * config.max_reserve_to_credit_ratio,
+                    filter_reason="LOT_ALREADY_HAMMERED",
+                )
+            )
+            continue
         if not collector.qualification.is_bid_eligible:
             filtered.append(
                 GuardFilteredLot(
                     lot_id=item.lot_id,
                     session_id=item.session_id,
                     reserve_price_cny=item.reserve_price_cny,
-                    collector_max_reserve_cny=max_reserve,
+                    collector_max_reserve_cny=accounting.remaining_buying_power_cny
+                    * config.max_reserve_to_credit_ratio,
                     filter_reason="COLLECTOR_NOT_ELIGIBLE",
                 )
             )
             continue
+        # Remaining-power guardrail. The lot's own in-flight hold is released so an existing
+        # bid can be topped up / funds redeployed onto it (re-bid linkage).
+        max_reserve = affordable_reserve_limit(accounting, ledger, item.lot_id, config)
         if item.reserve_price_cny > max_reserve + 1e-6:
             filtered.append(
                 GuardFilteredLot(
@@ -86,13 +118,32 @@ def _filter_by_reserve_guardrail(
                     session_id=item.session_id,
                     reserve_price_cny=item.reserve_price_cny,
                     collector_max_reserve_cny=max_reserve,
-                    filter_reason="RESERVE_EXCEEDS_COLLECTOR_POWER",
+                    filter_reason="RESERVE_EXCEEDS_REMAINING_POWER",
                 )
             )
             continue
         eligible.append(item)
+        if _is_rebid_linked(item, collector, config):
+            rebid_items.append(item)
 
-    return eligible, filtered
+    return eligible, filtered, rebid_items
+
+
+def _apply_rebid_linkage(
+    eligible: list[RerankedLotItem],
+    rebid_items: list[RerankedLotItem],
+) -> list[RerankedLotItem]:
+    """Stable-partition eligible items so near-closing re-bid lots surface first.
+
+    Relative MMR order is preserved inside both the lifted group and the regular group,
+    keeping the rerank deterministic and quota-friendly.
+    """
+    if not rebid_items:
+        return list(eligible)
+    rebid_ids = {item.lot_id for item in rebid_items}
+    lifted = [item for item in eligible if item.lot_id in rebid_ids]
+    regular = [item for item in eligible if item.lot_id not in rebid_ids]
+    return lifted + regular
 
 
 def _select_quota_balanced_sequence(
@@ -154,8 +205,28 @@ def enforce_reserve_guard_and_quotas(
     stale_cache_rejected: bool = False,
     previous_cached_digest: str | None = None,
 ) -> GuardedCatalogResult:
-    """Apply reserve guardrails and largest-remainder consignor booth slot quotas."""
-    eligible, filtered = _filter_by_reserve_guardrail(collector, mmr_batch.reranked_items, config)
+    """Apply remaining-power reserve guardrails, re-bid linkage, and largest-remainder quotas."""
+    ledger = collector.commitment_ledger
+
+    # Re-bid linkage candidates are known before filtering: near-closing lots with an
+    # outstanding in-flight bid. They are also carried into the proof-level reconciliation.
+    pre_rebid_ids = tuple(
+        item.lot_id
+        for item in mmr_batch.reranked_items
+        if _is_rebid_linked(item, collector, config)
+    )
+    accounting = compute_buying_power_accounting(
+        ledger=ledger,
+        effective_buying_power_cny=collector.qualification.effective_buying_power_cny,
+        config=config,
+        rebid_lot_ids=pre_rebid_ids,
+    )
+
+    eligible, filtered, rebid_items = _filter_by_reserve_guardrail(
+        collector, mmr_batch.reranked_items, config, accounting
+    )
+    # Surface near-closing re-bid lots first while preserving MMR order within each group.
+    eligible = _apply_rebid_linkage(eligible, rebid_items)
     req_slots = max(0, int(requested_slots))
     eff_slots = min(req_slots, len(eligible))
 
@@ -189,10 +260,13 @@ def enforce_reserve_guard_and_quotas(
             )
         )
 
+    rebid_id_set = {item.lot_id for item in rebid_items}
     displayed_dicts: list[dict[str, object]] = []
     for pos, item in enumerate(chosen, start=1):
         row = item.to_dict()
         row["display_slot"] = pos
+        row["rebid_linkage"] = item.lot_id in rebid_id_set
+        row["in_flight_bid"] = ledger.has_in_flight_bid(item.lot_id)
         displayed_dicts.append(row)
 
     return GuardedCatalogResult(
@@ -208,4 +282,5 @@ def enforce_reserve_guard_and_quotas(
         quota_plans=plans,
         filtered_lots=filtered,
         displayed_lots=displayed_dicts,
+        buying_power_accounting=accounting,
     )

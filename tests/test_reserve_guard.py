@@ -109,7 +109,7 @@ class TestReserveGuard(unittest.TestCase):
         displayed_ids = [d["lot_id"] for d in res.displayed_lots]
         self.assertNotIn("L-TOO-HIGH", displayed_ids)
         self.assertEqual(len(res.filtered_lots), 1)
-        self.assertEqual(res.filtered_lots[0].filter_reason, "RESERVE_EXCEEDS_COLLECTOR_POWER")
+        self.assertEqual(res.filtered_lots[0].filter_reason, "RESERVE_EXCEEDS_REMAINING_POWER")
         self.assertTrue(res.quota_conserved)
 
     def test_stale_rerank_cache_rejected_after_session_update_trap54(self) -> None:

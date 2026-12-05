@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
+from auction_lot_rank.collector_signal.commitment_ledger import build_commitment_ledger
 from auction_lot_rank.collector_signal.contracts import (
     TIER_MULTIPLIERS,
     CollectorBidEvent,
@@ -111,6 +112,10 @@ def build_pit_feature_vector(
         qualification.effective_buying_power_cny * 0.35
     )
 
+    # Per-lot in-flight / hammered fund ledger; derived only from PIT events so future
+    # bid records can never enter the remaining buying-power accounting (TRAP-42).
+    commitment_ledger = build_commitment_ledger(pit_events, int(request_ts))
+
     return CollectorFeatureVector(
         collector_id=profile.collector_id,
         request_ts=int(request_ts),
@@ -124,4 +129,5 @@ def build_pit_feature_vector(
         gallery_affinity=_normalize_weights(gallery_scores),
         leaked_future_events_dropped=total_dropped,
         latest_pit_event_ts=latest_ts,
+        commitment_ledger=commitment_ledger,
     )
